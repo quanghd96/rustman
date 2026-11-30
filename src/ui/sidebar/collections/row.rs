@@ -12,6 +12,7 @@ use crate::ui::components::icon_button::{IconSize, icon_button_toggled};
 use crate::ui::components::menu::{self, Align};
 use crate::ui::components::{button, field};
 use crate::ui::icons;
+use crate::ui::sidebar::method_label_width;
 use crate::ui::theme::{
     CONTROL_SM, ICON_LG, ICON_SM, MONO, ROW_HEIGHT, SPACE_MD, SPACE_XS, TAB_INDICATOR,
     TEXT_CAPTION, TEXT_MD, Tokens,
@@ -195,10 +196,7 @@ pub fn label_budget(row: &Row, width: f32) -> f32 {
 
 fn lead_width(row: &Row) -> f32 {
     match &row.kind {
-        RowKind::Request { method, .. } => {
-            let width: f32 = method.as_str().chars().map(|c| Face::Mono.advance(c, TEXT_CAPTION)).sum();
-            width.ceil() + SPACE_MD
-        }
+        RowKind::Request { method, .. } => method_label_width(method.as_str()),
         _ => INDENT,
     }
 }
