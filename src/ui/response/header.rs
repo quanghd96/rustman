@@ -67,9 +67,12 @@ fn connection_control<'a>(
         None => icons::globe().color(t.text_muted),
     };
     let trigger = button(
-        row![icon.size(ICON_MD), status]
-            .spacing(SPACE_XS)
-            .align_y(Alignment::Center),
+        container(
+            row![icon.size(ICON_MD), status]
+                .spacing(SPACE_XS)
+                .align_y(Alignment::Center),
+        )
+        .center_y(Length::Fill),
     )
     .height(CONTROL_SM)
     .padding([0.0, SPACE_XS])
@@ -228,8 +231,11 @@ mod tests {
             let mut header = connection_control(connection, fields, text("401 Unauthorized").into(), true, t);
             tree.diff(header.as_widget());
             let anchor = header.as_widget_mut().layout(&mut tree, &renderer, &layout::Limits::new(Size::ZERO, window));
+            let trigger_layout = Layout::new(&anchor);
+            let content = trigger_layout.child(0).child(0).bounds();
+            assert!((content.center_y() - trigger_layout.bounds().center_y()).abs() < 0.1);
             let mut overlay = header.as_widget_mut()
-                .overlay(&mut tree, Layout::new(&anchor), &renderer, &viewport, Vector::ZERO)
+                .overlay(&mut tree, trigger_layout, &renderer, &viewport, Vector::ZERO)
                 .unwrap();
             let panel = overlay.as_overlay_mut().layout(&renderer, window);
             let layout = Layout::new(&panel);
