@@ -266,6 +266,6 @@ mod tests {
             text: None,
             repeat: false,
         }), true);
-        assert_eq!(clipboard.0.as_deref(), Some("127.0.0.1:443"));
+        assert_eq!(clipboard.0.as_deref(), Some("127.0.0.1"));
     }
 }

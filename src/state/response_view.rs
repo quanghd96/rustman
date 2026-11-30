@@ -55,16 +55,16 @@ pub struct ConnectionField {
 }
 
 fn connection_fields(connection: &ConnectionDetails) -> Vec<ConnectionField> {
-    let address = |socket: Option<std::net::SocketAddr>| {
-        socket.map_or_else(|| "Unavailable".to_owned(), |socket| socket.to_string())
+    let ip_address = |socket: Option<std::net::SocketAddr>| {
+        socket.map_or_else(|| "Unavailable".to_owned(), |socket| socket.ip().to_string())
     };
     let mut fields = Vec::new();
     let mut push = |label, value: &str| {
         fields.push(ConnectionField { label, value: text_editor::Content::with_text(value) });
     };
     push("HTTP version", connection.http_version);
-    push("Local IP and port", &address(connection.local_addr));
-    push("Remote IP and port", &address(connection.remote_addr));
+    push("Local IP", &ip_address(connection.local_addr));
+    push("Remote IP", &ip_address(connection.remote_addr));
     if let Some(tls) = &connection.tls {
         let verification = match tls.verified {
             Some(true) => "Verified",
