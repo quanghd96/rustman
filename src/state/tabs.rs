@@ -1271,8 +1271,16 @@ impl TabManager {
             self.reveal_active();
             return;
         }
+        self.remove_start_tabs();
+        self.push_revealed(RequestTabState::new());
+    }
+
+    /// Remove the backing tab for Start, including one restored by an older session.
+    fn remove_start_tabs(&mut self) {
         self.tabs.retain(|tab| !tab.is_start_tab());
-        let mut tab = RequestTabState::new();
+    }
+
+    fn push_revealed(&mut self, mut tab: RequestTabState) {
         tab.revealed = true;
         self.tabs.push(tab);
         self.active = self.tabs.len() - 1;
@@ -1333,9 +1341,7 @@ impl TabManager {
     }
 
     pub fn open_request(&mut self, req: &SavedRequest) {
-        // The Start card needs a backing tab, but it should disappear when
-        // a saved request opens. This also clears one left by an old session.
-        self.tabs.retain(|tab| !tab.is_start_tab());
+        self.remove_start_tabs();
         let req_id = &req.id;
         if let Some(idx) = self
             .tabs
@@ -1343,11 +1349,18 @@ impl TabManager {
             .position(|t| t.saved_as.as_ref().map(|(_, id)| id) == Some(req_id))
         {
             self.active = idx;
+            self.reveal_active();
         } else {
-            self.tabs.push(RequestTabState::from_saved(req));
-            self.active = self.tabs.len() - 1;
+            self.push_revealed(RequestTabState::from_saved(req));
         }
-        self.reveal_active();
+    }
+
+    /// Open a copy of a previously sent request as a fresh unsaved draft.
+    pub fn open_history_request(&mut self, req: &SavedRequest) {
+        self.remove_start_tabs();
+        let mut tab = RequestTabState::from_saved(req);
+        tab.saved_as = None;
+        self.push_revealed(tab);
     }
 }
 
