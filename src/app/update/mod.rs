@@ -49,6 +49,10 @@ pub(crate) fn update(state: &mut AppState, message: Message) -> Task<Message> {
 /// Expanded editors DO dirty on content edits (their write-back mutates the
 /// snapshot); navigation/selection/search inside them does not.
 pub(crate) fn marks_session_dirty(message: &Message) -> bool {
+    #[cfg(feature = "self-update")]
+    if matches!(message, Message::Update(_)) {
+        return false;
+    }
     if let Message::Request(crate::message::RequestMsg::UrlEdited(action)) = message {
         return request::url_action_edits_content(action);
     }

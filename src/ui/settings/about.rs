@@ -54,13 +54,14 @@ fn updates<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> 
     use crate::message::UpdateMsg;
     let busy = matches!(state.update, UpdateState::Checking | UpdateState::Installing);
     let status = match &state.update {
-        UpdateState::Idle => state.chrome.update_check_error.as_deref().unwrap_or("Not checked yet"),
+        UpdateState::Idle => "Not checked yet",
         UpdateState::Checking => "Checking…",
+        UpdateState::CheckFailed(error) => error.as_str(),
         UpdateState::Available(_) => "An update is available",
         UpdateState::Installing => "Downloading the update…",
         UpdateState::Ready(_) => "Installed. Restart to use it.",
         UpdateState::UpToDate => "You're on the latest version",
-        UpdateState::Failed(_) => "The last check failed",
+        UpdateState::Failed(_) => "The update failed",
     };
     let check = button_on(t, Surface::Raised, "Check for updates", Variant::Secondary, Size::Regular)
         .on_press_maybe((!busy).then_some(Message::Update(UpdateMsg::Check)));
@@ -71,7 +72,7 @@ fn updates<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> 
             super::setting_row(
                 t,
                 "Check on launch",
-                "Off means no network at all when Rustman starts.",
+                "Check when Rustman opens and again when returning to the window after a while.",
                 super::switch(t, state.auto_check_updates, Message::Settings(SettingsMsg::AutoCheckUpdatesToggled)),
             ),
         ],

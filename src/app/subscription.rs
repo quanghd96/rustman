@@ -71,6 +71,10 @@ pub(crate) fn subscription(state: &AppState) -> Subscription<Message> {
             .map(|_| Message::Cloud(super::cloud::CloudMsg::Poll)));
         all.push(event::listen_with(cloud_focus));
     }
+    #[cfg(feature = "self-update")]
+    if state.auto_check_updates {
+        all.push(event::listen_with(update_focus));
+    }
     if !code_editor_focused {
         all.push(event::listen_with(tab_key));
     }
@@ -100,6 +104,12 @@ pub(crate) fn subscription(state: &AppState) -> Subscription<Message> {
 fn cloud_focus(event: Event, _: event::Status, _: window::Id) -> Option<Message> {
     matches!(event, Event::Window(window::Event::Focused))
         .then_some(Message::Cloud(super::cloud::CloudMsg::Poll))
+}
+
+#[cfg(feature = "self-update")]
+fn update_focus(event: Event, _: event::Status, _: window::Id) -> Option<Message> {
+    matches!(event, Event::Window(window::Event::Focused))
+        .then_some(Message::Update(crate::message::UpdateMsg::AutoCheck))
 }
 
 /// Identity + inputs for a tab's WebSocket subscription. `Hash` drives subscription

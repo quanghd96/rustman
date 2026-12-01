@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, LOCATION};
 use reqwest::redirect::Policy;
 use reqwest::{Client, Response, StatusCode, Url};
@@ -54,6 +56,8 @@ const DOWNLOAD_HOSTS: &[&str] = &[
 const MAX_ARCHIVE_BYTES: usize = 256 * 1024 * 1024;
 const MAX_CHECKSUMS_BYTES: usize = 64 * 1024;
 const MAX_REDIRECTS: usize = 10;
+const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
+const CHECK_RETRY_DELAY: Duration = Duration::from_secs(3);
 const HEX: &[u8; 16] = b"0123456789abcdef";
 
 /// An API token, sent to the GitHub API only, and only when set here rather
@@ -62,7 +66,18 @@ const TOKEN_VAR: &str = "RUSTMAN_GITHUB_TOKEN";
 
 pub(crate) async fn check(current: &str) -> Result<Option<UpdateInfo>, UpdateError> {
     let target = asset_target()?;
-    let release = fetch_latest(current).await?;
+    let api = api_client(current)?;
+    let release = match fetch_latest(&api).await {
+        Err(UpdateError::Http(error))
+            if error.is_connect()
+                || error.is_timeout()
+                || error.status().is_some_and(|status| status.is_server_error()) =>
+        {
+            tokio::time::sleep(CHECK_RETRY_DELAY).await;
+            fetch_latest(&api).await?
+        }
+        result => result?,
+    };
     update_for_release(&release, current, target)
 }
 
@@ -189,8 +204,12 @@ fn download_client(current: &str) -> Result<Client, UpdateError> {
         .build()?)
 }
 
-async fn fetch_latest(current: &str) -> Result<GhRelease, UpdateError> {
-    let response = api_client(current)?.get(api_url("latest")).send().await?;
+async fn fetch_latest(api: &Client) -> Result<GhRelease, UpdateError> {
+    let response = api
+        .get(api_url("latest"))
+        .timeout(CHECK_TIMEOUT)
+        .send()
+        .await?;
     if response.status() == StatusCode::NOT_FOUND {
         return Err(UpdateError::NoRelease(REPOSITORY));
     }

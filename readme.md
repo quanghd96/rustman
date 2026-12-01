@@ -27,7 +27,7 @@ Rustman is free and open source, and it will stay that way.
 - No telemetry or analytics.
 - Your collections, history and environments live on your machine.
 
-Optional background connections include Cloud sync and the update check. **Check on launch** under Settings → About → Updates is off by default. The **Check for updates** button there works any time.
+Optional background connections include Cloud sync and the update check. **Check on launch** under Settings → About → Updates is off by default. When enabled, Rustman checks at startup and can check again when you return to its window. The **Check for updates** button runs a manual check.
 
 ## Why Rustman
 

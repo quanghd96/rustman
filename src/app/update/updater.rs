@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::time::{Duration, Instant};
 
 use iced::Task;
 
@@ -6,31 +7,36 @@ use crate::app::{AppState, UpdateState};
 use crate::message::{Message, UpdateMsg};
 use crate::services::update;
 
+const AUTO_CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
+const FAILED_CHECK_INTERVAL: Duration = Duration::from_secs(60);
+
 pub(super) fn handle(state: &mut AppState, msg: UpdateMsg) -> Task<Message> {
-    if matches!(msg, UpdateMsg::Checked(Ok(_))) {
-        state.chrome.update_check_error = None;
-    }
     match msg {
-        UpdateMsg::Check => {
+        UpdateMsg::AutoCheck if !auto_check_due(state) => {}
+        UpdateMsg::Check | UpdateMsg::AutoCheck => {
             if matches!(
                 state.update,
                 UpdateState::Checking | UpdateState::Installing | UpdateState::Ready(_)
             ) {
                 return Task::none();
             }
+            state.chrome.last_update_check = Some(Instant::now());
             state.update = UpdateState::Checking;
             return Task::perform(update::check(env!("CARGO_PKG_VERSION")), |res| {
                 Message::Update(UpdateMsg::Checked(res))
             });
         }
-        UpdateMsg::Checked(Ok(Some(info))) => state.update = UpdateState::Available(info),
-        UpdateMsg::Checked(Ok(None)) => state.update = UpdateState::UpToDate,
-        // A failed check never interrupts: log it, and let Settings show it.
-        UpdateMsg::Checked(Err(e)) => {
-            eprintln!("update check failed: {e}");
-            state.update = UpdateState::Idle;
-            state.chrome.update_check_error = Some(e);
+        UpdateMsg::Checked(result) if matches!(state.update, UpdateState::Checking) => {
+            state.update = match result {
+                Ok(Some(info)) => UpdateState::Available(info),
+                Ok(None) => UpdateState::UpToDate,
+                Err(error) => {
+                    eprintln!("update check failed: {error}");
+                    UpdateState::CheckFailed(error)
+                }
+            };
         }
+        UpdateMsg::Checked(_) => {}
 
         UpdateMsg::Install => {
             // Installs the very release the user was offered, never whatever
@@ -52,6 +58,21 @@ pub(super) fn handle(state: &mut AppState, msg: UpdateMsg) -> Task<Message> {
     Task::none()
 }
 
+fn auto_check_due(state: &AppState) -> bool {
+    if !state.auto_check_updates {
+        return false;
+    }
+    let interval = match state.update {
+        UpdateState::Idle | UpdateState::UpToDate => AUTO_CHECK_INTERVAL,
+        UpdateState::CheckFailed(_) => FAILED_CHECK_INTERVAL,
+        _ => return false,
+    };
+    state
+        .chrome
+        .last_update_check
+        .is_none_or(|checked| checked.elapsed() >= interval)
+}
+
 /// Writes what autosave hasn't yet, then relaunches. A relaunch that works
 /// replaces the process, so only a failure comes back.
 fn restart(state: &mut AppState, relaunch: fn() -> Result<Infallible, String>) {
@@ -71,6 +92,38 @@ mod tests {
     use crate::state::session::AppSession;
 
     static DATA_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+    #[test]
+    fn launch_focus_and_manual_check_share_one_check_and_can_retry_after_failure() {
+        let dir = crate::test_support::TempDir::new("update-launch");
+        let mut state = crate::app::boot::load(dir.path().to_path_buf());
+        assert_eq!(handle(&mut state, UpdateMsg::AutoCheck).units(), 0);
+
+        state.auto_check_updates = true;
+        assert_eq!(handle(&mut state, UpdateMsg::AutoCheck).units(), 1);
+        assert!(matches!(state.update, UpdateState::Checking));
+        assert_eq!(handle(&mut state, UpdateMsg::AutoCheck).units(), 0);
+        assert_eq!(handle(&mut state, UpdateMsg::Check).units(), 0);
+
+        let _ = handle(&mut state, UpdateMsg::Checked(Err("offline".into())));
+        assert!(matches!(state.update, UpdateState::CheckFailed(_)));
+        assert_eq!(handle(&mut state, UpdateMsg::AutoCheck).units(), 0);
+        state.chrome.last_update_check = Instant::now().checked_sub(FAILED_CHECK_INTERVAL);
+        assert_eq!(handle(&mut state, UpdateMsg::AutoCheck).units(), 1);
+
+        let _ = handle(&mut state, UpdateMsg::Checked(Ok(None)));
+        assert!(matches!(state.update, UpdateState::UpToDate));
+        assert_eq!(handle(&mut state, UpdateMsg::AutoCheck).units(), 0);
+    }
+
+    #[test]
+    fn a_stale_check_result_cannot_replace_an_install_in_progress() {
+        let dir = crate::test_support::TempDir::new("update-stale-check");
+        let mut state = crate::app::boot::load(dir.path().to_path_buf());
+        state.update = UpdateState::Installing;
+        let _ = handle(&mut state, UpdateMsg::Checked(Ok(None)));
+        assert!(matches!(state.update, UpdateState::Installing));
+    }
 
     /// Stands in for the relaunch: reports the tab URLs on disk at that moment.
     fn relaunch() -> Result<Infallible, String> {

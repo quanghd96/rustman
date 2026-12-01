@@ -26,16 +26,8 @@ pub(crate) fn init() -> (AppState, Task<Message>) {
     let state = load(data_dir);
 
     #[cfg(feature = "self-update")]
-    let update_task = Task::perform(crate::services::update::check(env!("CARGO_PKG_VERSION")), |res| match res {
-        Ok(opt) => Message::Update(crate::message::UpdateMsg::Checked(Ok(opt))),
-        Err(e) => Message::Update(crate::message::UpdateMsg::Checked(Err(e))),
-    });
-
-    // No network at boot unless opted in; the manual Check in Settings runs
-    // its own task. Without `self-update` the package manager delivers updates.
-    #[cfg(feature = "self-update")]
     let update_check = if state.auto_check_updates {
-        update_task
+        Task::done(Message::Update(crate::message::UpdateMsg::AutoCheck))
     } else {
         Task::none()
     };

@@ -1,6 +1,4 @@
-//! The status-bar update chip. Background update checks never interrupt:
-//! a failed check is silent here (Settings shows it), and a found update is
-//! one small chip.
+//! Progress, retry and install actions for updates in the status bar.
 
 use iced::widget::{button, row, text};
 use iced::{Alignment, Background, Border, Color, Element, Padding};
@@ -28,6 +26,14 @@ pub struct Chip<'a> {
 pub fn describe(update: &UpdateState) -> Option<Chip<'_>> {
     let chip = |label, detail, hint, action, failed| Some(Chip { label, detail, hint, action, failed });
     match update {
+        UpdateState::Checking => chip("Checking for updates…", None, None, None, false),
+        UpdateState::CheckFailed(error) => chip(
+            "Update check failed",
+            None,
+            Some(error.as_str()),
+            Some(UpdateMsg::Check),
+            true,
+        ),
         UpdateState::Available(info) => chip(
             "Update available",
             Some(info.version.as_str()),
@@ -44,7 +50,7 @@ pub fn describe(update: &UpdateState) -> Option<Chip<'_>> {
             false,
         ),
         UpdateState::Failed(err) => chip("Update failed", None, Some(err.as_str()), Some(UpdateMsg::Dismiss), true),
-        UpdateState::Idle | UpdateState::Checking | UpdateState::UpToDate => None,
+        UpdateState::Idle | UpdateState::UpToDate => None,
     }
 }
 
@@ -87,18 +93,26 @@ mod tests {
 
     #[test]
     fn quiet_states_show_no_chip() {
-        for state in [UpdateState::Idle, UpdateState::Checking, UpdateState::UpToDate] {
+        for state in [UpdateState::Idle, UpdateState::UpToDate] {
             assert!(describe(&state).is_none(), "{state:?}");
         }
     }
 
     #[test]
-    fn an_install_failure_is_the_only_error_chip_and_can_be_dismissed() {
+    fn an_install_failure_can_be_dismissed() {
         let failed = UpdateState::Failed("disk full".to_owned());
         let c = describe(&failed).unwrap();
         assert!(c.failed);
         assert!(matches!(c.action, Some(UpdateMsg::Dismiss)));
         assert_eq!(c.hint, Some("disk full"));
+    }
+
+    #[test]
+    fn a_failed_check_shows_its_error_and_can_be_retried() {
+        let failed = UpdateState::CheckFailed("Connection timed out".into());
+        let chip = describe(&failed).unwrap();
+        assert_eq!(chip.hint, Some("Connection timed out"));
+        assert!(matches!(chip.action, Some(UpdateMsg::Check)));
     }
 
     #[test]

@@ -39,9 +39,9 @@ pub struct Chrome {
     pub strip: StripScroll,
     /// Copy as cURL keeps `{{variables}}` instead of filling them in.
     pub curl_keep_variables: bool,
-    /// Why the last update check failed, for a quiet note in Settings.
+    /// The latest update check, to rate-limit checks on window focus.
     #[cfg(feature = "self-update")]
-    pub update_check_error: Option<String>,
+    pub last_update_check: Option<std::time::Instant>,
 }
 
 /// Where the tab strip is scrolled to, as last reported by the strip.
@@ -146,9 +146,7 @@ pub struct AppState {
     /// `self-update` feature is compiled out (package-manager builds).
     #[cfg(feature = "self-update")]
     pub update: UpdateState,
-    /// Check GitHub releases automatically on launch (issue #57). Off means
-    /// zero boot-time network: the manual Check button still works. Absent
-    /// without the `self-update` feature.
+    /// Check GitHub releases when Rustman starts or regains focus.
     #[cfg(feature = "self-update")]
     pub auto_check_updates: bool,
     /// Default request timeout in ms, applied to every request (used to be
@@ -182,6 +180,7 @@ pub enum UpdateState {
     #[default]
     Idle,
     Checking,
+    CheckFailed(String),
     Available(crate::services::update::UpdateInfo),
     Installing,
     /// Installed `version`; awaiting a restart to take effect.

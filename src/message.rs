@@ -583,8 +583,10 @@ pub enum TlsOption {
 #[cfg(feature = "self-update")]
 #[derive(Debug, Clone)]
 pub enum UpdateMsg {
-    /// Start a background check against GitHub releases.
+    /// Start a manual check against GitHub releases.
     Check,
+    /// Check when the app starts or regains focus, if due.
+    AutoCheck,
     /// Result of a check: `Some` when a newer version exists.
     Checked(Result<Option<crate::services::update::UpdateInfo>, String>),
     /// Download + replace the binary.
